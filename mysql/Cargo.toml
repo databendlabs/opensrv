@@ -28,7 +28,7 @@ mysql_common = { version = "0.37", default-features = false, features = ["chrono
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 nom = "7.1.0"
 tokio = { version = "1.17.0", features = ["io-util", "io-std"] }
-tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["ring"] }
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["aws-lc-rs"] }
 pin-project-lite = { version = "0.2.9", optional = true }
 
 [dev-dependencies]
@@ -36,7 +36,7 @@ mysql = "=24.0.0"
 mysql_async = "=0.34.2"
 tokio = { version = "1.0", features = ["full"] }
 futures = "0.3"
-rcgen = "0.12"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 tempfile = "3.3.0"
 native-tls = "0.2.8"
 rustls-pemfile = { version = "2.0" }
