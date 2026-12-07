@@ -509,6 +509,45 @@ async fn error_response() {
 }
 
 #[tokio::test]
+async fn custom_error_response_during_resultset() {
+    TestingShim::new(
+        |_, w| {
+            async move {
+                let cols = [Column {
+                    table: String::new(),
+                    column: "value".to_owned(),
+                    collen: 0,
+                    coltype: myc::constants::ColumnType::MYSQL_TYPE_LONG,
+                    colflags: myc::constants::ColumnFlags::empty(),
+                }];
+                let mut row_writer = w.start(&cols).await?;
+                row_writer.write_row([1]).await?;
+                row_writer
+                    .finish_error_with_sqlstate(65000, b"22012", b"division by zero")
+                    .await
+            }
+            .boxed()
+        },
+        |_| unreachable!(),
+        |_, _, _| unreachable!(),
+    )
+    .test(|mut db| async move {
+        let err = db
+            .query::<mysql_async::Row, _>("SELECT value")
+            .await
+            .unwrap_err();
+        let mysql_async::Error::Server(err) = err else {
+            panic!("expected a server error, got {err:?}");
+        };
+        assert_eq!(err.code, 65000);
+        assert_eq!(err.state, "22012");
+        assert_eq!(err.message, "division by zero");
+        Ok(())
+    })
+    .await;
+}
+
+#[tokio::test]
 // TODO rename this case, row_writer must be used!
 async fn empty_on_drop() {
     TestingShim::new(
