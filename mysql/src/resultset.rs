@@ -45,7 +45,18 @@ impl<'a, W: 'a + AsyncWrite + Unpin> InitWriter<'a, W> {
     where
         E: Borrow<[u8]> + ?Sized,
     {
-        writers::write_err(kind, msg.borrow(), self.writer).await
+        self.error_with_sqlstate(kind as u16, kind.sqlstate(), msg.borrow())
+            .await
+    }
+
+    /// Reply to `USE <db>` with an explicit error number and five-byte SQLSTATE.
+    pub async fn error_with_sqlstate(
+        self,
+        errno: u16,
+        sqlstate: &[u8; 5],
+        msg: &[u8],
+    ) -> io::Result<()> {
+        writers::write_err_with_sqlstate(errno, sqlstate, msg, self.writer).await
     }
 }
 
@@ -92,7 +103,18 @@ impl<'a, W: AsyncWrite + Unpin + 'a> StatementMetaWriter<'a, W> {
     where
         E: Borrow<[u8]> + ?Sized,
     {
-        writers::write_err(kind, msg.borrow(), self.writer).await
+        self.error_with_sqlstate(kind as u16, kind.sqlstate(), msg.borrow())
+            .await
+    }
+
+    /// Reply to `PREPARE` with an explicit error number and five-byte SQLSTATE.
+    pub async fn error_with_sqlstate(
+        self,
+        errno: u16,
+        sqlstate: &[u8; 5],
+        msg: &[u8],
+    ) -> io::Result<()> {
+        writers::write_err_with_sqlstate(errno, sqlstate, msg, self.writer).await
     }
 }
 
@@ -187,12 +209,23 @@ impl<'a, W: AsyncWrite + Unpin> QueryResultWriter<'a, W> {
     }
 
     /// Reply to the client's query with an error.
-    pub async fn error<E>(mut self, kind: ErrorKind, msg: &E) -> io::Result<()>
+    pub async fn error<E>(self, kind: ErrorKind, msg: &E) -> io::Result<()>
     where
         E: Borrow<[u8]> + ?Sized,
     {
+        self.error_with_sqlstate(kind as u16, kind.sqlstate(), msg.borrow())
+            .await
+    }
+
+    /// Reply to the client's query with an explicit error number and five-byte SQLSTATE.
+    pub async fn error_with_sqlstate(
+        mut self,
+        errno: u16,
+        sqlstate: &[u8; 5],
+        msg: &[u8],
+    ) -> io::Result<()> {
         self.finalize(true).await?;
-        writers::write_err(kind, msg.borrow(), self.writer).await
+        writers::write_err_with_sqlstate(errno, sqlstate, msg, self.writer).await
     }
 
     /// Send the last bits of the last resultset to the client, and indicate that there are no more
@@ -440,12 +473,27 @@ impl<'a, 'b, W: AsyncWrite + Unpin + 'a> RowWriter<'a, 'b, W> {
     }
 
     /// End this resultset response, and indicate to the client there was an error.
-    pub async fn finish_error<E>(mut self, kind: ErrorKind, msg: &E) -> io::Result<()>
+    pub async fn finish_error<E>(self, kind: ErrorKind, msg: &E) -> io::Result<()>
     where
         E: Borrow<[u8]>,
     {
+        self.finish_error_with_sqlstate(kind as u16, kind.sqlstate(), msg.borrow())
+            .await
+    }
+
+    /// End the resultset with an explicit error number and five-byte SQLSTATE.
+    pub async fn finish_error_with_sqlstate(
+        mut self,
+        errno: u16,
+        sqlstate: &[u8; 5],
+        msg: &[u8],
+    ) -> io::Result<()> {
         self.finish_inner("", false).await?;
 
-        self.result.take().unwrap().error(kind, msg).await
+        self.result
+            .take()
+            .unwrap()
+            .error_with_sqlstate(errno, sqlstate, msg)
+            .await
     }
 }
